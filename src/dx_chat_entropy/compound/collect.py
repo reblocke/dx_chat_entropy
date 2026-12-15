@@ -23,6 +23,7 @@ from dx_chat_entropy.feedback.storage import (
     sha256_json,
 )
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 SETTINGS = {"response_format": {"type": "json_object"}, "store": False}
 Blocks = dict[int, dict[str, dict[str, float]]]
 
@@ -91,15 +92,18 @@ def _open_client():
     return OpenAI(max_retries=0, timeout=120.0)
 
 
-def _request(client, model: str, messages: list[dict]) -> dict:
-    response = client.chat.completions.create(model=model, messages=messages, **SETTINGS)
+def _request(client, model: str, messages: list[dict], settings: dict) -> dict:
+    response = client.chat.completions.create(model=model, messages=messages, **settings)
     choice = response.choices[0]
+    usage = response.usage.model_dump() if response.usage else {}
+    for kind, key in (("prompt", "cached_tokens"), ("completion", "reasoning_tokens")):
+        usage[key] = (usage.get(f"{kind}_tokens_details") or {}).get(key)
     return {
         "model": response.model,
         "raw": choice.message.content or "",
         "finish": choice.finish_reason,
         "response_id": sanitize_provider_response_id(response.id),
-        "usage": sanitize_token_usage(response.usage.model_dump() if response.usage else {}),
+        "usage": sanitize_token_usage(usage),
     }
 
 
@@ -178,9 +182,7 @@ def _process(manifest: list[dict], folder: Path, meta: dict, cap: int | None, cl
                 if cap is None:
                     raise ValueError("Incomplete collection, resume before analysis")
                 if number > cap:
-                    raise RuntimeError(
-                        f"Lifetime call cap {cap} reached. Resume with a larger cap."
-                    )
+                    raise RuntimeError(f"Lifetime call cap {cap} reached. No further request sent.")
                 path = attempts / f"{number:06d}.json"
                 record = {
                     **key,
@@ -192,7 +194,7 @@ def _process(manifest: list[dict], folder: Path, meta: dict, cap: int | None, cl
                 atomic_write_json(counter, _checked({"signature": signature, "count": number}))
                 try:
                     if meta["live"]:
-                        record.update(_request(client, meta["model"], messages))
+                        record.update(_request(client, meta["model"], messages, meta["settings"]))
                     else:
                         record.update(_synthetic(row, ids, meta["seed"], block))
                 except Exception as exc:
@@ -243,12 +245,26 @@ def _process(manifest: list[dict], folder: Path, meta: dict, cap: int | None, cl
     return blocks
 
 
-def _identity(manifest: list[dict], run_dir: Path, **settings) -> dict:
+def _identity(
+    manifest: list[dict], run_dir: Path, *, reasoning_effort=None, max_calls=None, **settings
+) -> dict:
+    # Preserve the original identity for historical collections and provider defaults.
+    request = SETTINGS.copy()
+    if reasoning_effort is not None:
+        if (
+            not settings["live"]
+            or reasoning_effort not in EFFORTS
+            or type(max_calls) is not int
+            or max_calls < 1
+        ):
+            raise ValueError("Invalid live reasoning effort or attempt cap")
+        request["reasoning_effort"] = reasoning_effort
+        settings["max_calls"] = max_calls
     return {
         "version": 1,
         "run_id": run_dir.name,
         "manifest_sha256": hashlib.sha256(manifest_bytes(manifest)).hexdigest(),
-        "settings": SETTINGS,
+        "settings": request,
         **settings,
     }
 
@@ -262,6 +278,7 @@ def collect(
     seed: int,
     live: bool,
     max_calls: int,
+    reasoning_effort: str | None = None,
 ) -> None:
     """Use a single local writer. Re-running resumes against an absolute attempt cap."""
     if (
@@ -276,7 +293,16 @@ def collect(
         raise ValueError("Invalid collection arguments, use positive repeats and max_calls")
     if live and (os.getenv("CONFIRM_PAID_RUN") != "1" or not os.getenv("OPENAI_API_KEY")):
         raise ValueError("Live mode requires CONFIRM_PAID_RUN=1 and OPENAI_API_KEY")
-    config = _identity(manifest, run_dir, model=model, repeats=repeats, seed=seed, live=live)
+    config = _identity(
+        manifest,
+        run_dir,
+        model=model,
+        repeats=repeats,
+        seed=seed,
+        live=live,
+        reasoning_effort=reasoning_effort,
+        max_calls=max_calls,
+    )
     run_dir.mkdir(exist_ok=True, parents=True)
     # SQLite's process lock releases automatically even after a terminated run.
     with closing(sqlite3.connect(run_dir / "writer.lock", timeout=0)) as lock:
@@ -303,6 +329,12 @@ def load_blocks(manifest: list[dict], run_dir: Path) -> Blocks:
     """Replay without a provider. Omit exhausted invalid rows and blocked children."""
     meta = _read(run_dir / "collection.json")
     settings = {k: meta[k] for k in ("live", "model", "repeats", "seed")}
-    if meta != _identity(manifest, run_dir, **settings):
+    if meta != _identity(
+        manifest,
+        run_dir,
+        reasoning_effort=meta["settings"].get("reasoning_effort"),
+        max_calls=meta.get("max_calls"),
+        **settings,
+    ):
         raise ValueError("Stored run configuration mismatch")
     return _process(manifest, run_dir, meta, None, None)

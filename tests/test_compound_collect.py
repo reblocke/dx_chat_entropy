@@ -125,3 +125,60 @@ def test_failed_first_turn_blocks_followup(tmp_path, recording):
     collector.collect(manifest, tmp_path, max_calls=3, **LIVE)
     assert collector.load_blocks(manifest, tmp_path) == {1: {}}
     assert len(calls) == 2
+
+
+def test_explicit_effort_replay_and_lifetime_cap(tmp_path, recording):
+    calls, output = recording
+    rows = build_manifest()[:1]
+    config = dict(**LIVE, reasoning_effort="medium", max_calls=2)
+    answer = json.dumps({f"D{i}": 0.125 for i in range(1, 9)})
+    output.extend([TimeoutError(), answer])
+    with pytest.raises(RuntimeError, match="Provider error"):
+        collector.collect(rows, tmp_path, **config)
+    for override in ({"reasoning_effort": "low"}, {"reasoning_effort": None}, {"max_calls": 3}):
+        with pytest.raises(ValueError, match="mismatch"):
+            collector.collect(rows, tmp_path, **(config | override))
+    assert len(calls) == 1
+    collector.collect(rows, tmp_path, **config)
+    assert calls[0] == calls[1]
+    assert calls[0]["reasoning_effort"] == "medium"
+    assert set(collector.load_blocks(rows, tmp_path)[1]) == {rows[0]["id"]}
+    collector.collect(rows, tmp_path, **config)
+    assert len(calls) == 2
+
+
+def test_effort_run_never_sends_after_cap(tmp_path, recording):
+    calls, output = recording
+    rows = build_manifest()[:1]
+    output.append("invalid")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="cap"):
+            collector.collect(rows, tmp_path, **LIVE, reasoning_effort="medium", max_calls=1)
+    assert len(calls) == 1
+
+
+def test_nested_token_usage():
+    usage = {
+        "prompt_tokens": 70,
+        "completion_tokens": 90,
+        "total_tokens": 160,
+        "prompt_tokens_details": {"cached_tokens": 40},
+        "completion_tokens_details": {"reasoning_tokens": 60},
+    }
+    response = SimpleNamespace(
+        id="chatcmpl-unit",
+        model="model",
+        usage=SimpleNamespace(model_dump=lambda: usage),
+        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="{}"))],
+    )
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **_: response))
+    )
+    record = collector._request(client, "model", [], collector.SETTINGS)
+    assert record["usage"] == {
+        "prompt_tokens": 70,
+        "completion_tokens": 90,
+        "total_tokens": 160,
+        "cached_tokens": 40,
+        "reasoning_tokens": 60,
+    }

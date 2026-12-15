@@ -68,6 +68,7 @@ def test_repeat_noise_and_missing_block_preserve_denominators(manifest):
     summary = analyze(manifest, blocks)["primary"].set_index(["case", "size"]).loc[("C", 2)]
     assert summary.median_abs_r == pytest.approx(0)
     assert summary.adjusted_ms == pytest.approx(-1)
+    assert summary.mean_repeat_variance == pytest.approx(2)
     tables = analyze(manifest, {**blocks, 3: {}})
     assert tables["primary"].n.sum() == 0
     assert tables["edges"].n_blocks.max() == 2
@@ -124,6 +125,8 @@ def test_reversal_is_directional_and_posteriors_preserve_baseline(manifest):
     data = {"grid-C-0": _p(1), "grid-C-1": _p(4), "grid-C-2": _p(2), "grid-C-12": _p(3)}
     tables = analyze(manifest, {1: data})
     edges = tables["edges"].query("case == 'C' & features == '12'").set_index("added")
+    primary = tables["primary"].query("case == 'C' & size == 2").iloc[0]
+    assert (primary.n, primary.n_reversals, primary.n_directional) == (1, 1, 2)
     assert edges.loc["2", "reversal"] == 1
     assert edges.loc["1", "reversal"] == 0
     row = tables["posteriors"].query("case=='C' & features=='12' & diagnosis=='D1'").iloc[0]

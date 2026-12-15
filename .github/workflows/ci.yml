@@ -32,7 +32,7 @@ jobs:
         run: uv run ruff check src scripts tests
 
       - name: Pytest
-        run: uv run pytest -q
+        run: uv run --locked --group compound pytest -q -rs
 
       - name: Audit
         run: uv run python scripts/audit_repo.py

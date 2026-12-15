@@ -27,12 +27,17 @@ The cap counts requests, not tokens or dollars.
 
 ```bash
 CONFIRM_PAID_RUN=1 uv run --locked --group compound python scripts/run_compound_pilot.py run \
-  --model "${DX_MODEL_ID:?Set a model ID}" --run-id pilot-v1 --repeats 5 --max-calls 520
+  --model "${DX_MODEL_ID:?Set a model ID}" --reasoning-effort medium \
+  --run-id pilot-v1 --repeats 5 --seed 20261215 --max-calls 520
 ```
 
 Repeat the same command to resume. Use one writer per run directory. Keep the run ID, seed,
 model, manifest and block count fixed. The limit applies across restarts within this directory.
-Changing the directory starts a new budget. An interrupted reservation counts toward the cap.
+For a model that supports reasoning, the example fixes effort at medium. Explicit effort
+also fixes the attempt cap in the run record. Resume with identical settings. Omit the
+effort flag for older runs that used provider defaults. Replay preserves that distinction.
+Check for an existing pilot before collection. Changing the directory starts a new budget.
+An interrupted reservation counts toward the cap.
 The runner stops on provider errors, ledger inconsistencies or a change of resolved model.
 Review the cause before resuming. Never edit the ledger to bypass the cap.
 
@@ -144,7 +149,8 @@ the median *paired* improvement in log₂ LR error and total variation. Improvem
 single-finding error minus grouped error for each history. Positive values favor grouping.
 Sixteen cross-group pairs have exactly one finding from each group. Both methods must agree
 on those inputs. Report all 51 histories and the paired improvements for the 35 where
-predictions can differ. Missing paired histories reduce the reported denominators.
+predictions can differ. For pooled estimates, count each eligible history once across
+cases. Missing paired histories reduce the reported denominators.
 
 ### Does keeping groups together change credit?
 
@@ -216,6 +222,11 @@ weight within a set. The typical fold gap is 2 raised to the median absolute mea
 A magnitude of 1 is a twofold difference. It is a descriptive threshold.
 The sensitivity statistic `adjusted_ms` averages mean(r)² − sample variance(r)/R over
 complete contrasts for R independent blocks with stable means. Retain negative estimates.
+Compare this estimate of the systematic mean squared gap with `mean_repeat_variance`,
+the average single-block sample variance over the same contrasts. Both are in squared
+log₂ units. A positive adjusted estimate alone does not show that systematic differences
+exceed single-block variability. For direction reversals, count both directions of pairs
+and require all blocks and nonzero mean marginal and conditional effects (magnitude >1e−12).
 
 Total variation is half the sum of absolute probability differences. Other gaps use joint
 minus naïve Bayes. Entropy reduction is H(baseline) − H(p), and KL is KL(p || baseline),
@@ -236,5 +247,7 @@ Each figure is saved as a vector PDF and a 320 dpi PNG.
 1. `fig1_conditional_lr` shows signed and absolute log₂ LR gaps by case and size.
 2. `fig2_posterior` shows total variation and differences in entropy reduction and KL.
 3. `fig3_presentation` shows matched presentation, order and semantic controls by block.
-4. `fig4_cost_error` plots call counts against the median absolute log₂ LR error, median total variation and the median absolute log₂ credit gap. The CSV includes ΔH and KL credit gaps too.
+4. `fig4_cost_error` plots prediction budgets against median errors in log₂ LR,
+   total variation, entropy reduction and KL divergence. The CSV also gives the
+   attribution budgets and differences in credit under each ordering rule.
 5. `fig5_attribution` compares paired mean Shapley and Owen credits for each finding across all three scores.
