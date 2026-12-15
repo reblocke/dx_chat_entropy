@@ -296,6 +296,13 @@ Primary outputs:
 - `archive/legacy_runs/lr_estimation_2025_07_21/est_lrs_by_*_filled.xlsx`
 - KDE and Bland-Altman PDFs in `archive/legacy_runs/lr_estimation_2025_07_21/`
 
+### Compound findings and naïve Bayes
+
+The [compound feature specification](compound_features.md) defines the cases, contrasts,
+attempt limits, missing values, summaries and figures for `scripts/run_compound_pilot.py`.
+It uses the public scenario registry and `config/compound_features.yaml` to generate a fixed
+102-request block. All outputs stay under `artifacts/compound_features/` by default.
+
 ## Review Bundle Specifications
 
 ### Differential Review Bundle

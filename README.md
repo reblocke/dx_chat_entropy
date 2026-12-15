@@ -260,6 +260,19 @@ run summaries; it never calls a provider.
 Feedback rankings and explanations are model outputs for research review. They are not
 empirical clinical evidence, reference-standard labels, or patient-care recommendations.
 
+### Compound findings and naïve Bayes
+
+Use the [compound feature workflow](docs/compound_features.md) to compare an LLM’s
+probabilities for groups of findings with the probabilities implied by separate updates.
+Run the full synthetic example from the repository root without a provider or API key.
+
+```bash
+uv run --locked --group compound python scripts/run_compound_pilot.py smoke
+```
+
+Open `artifacts/compound_features/synthetic/smoke/report.md` for the tables and figures.
+Only the explicit `run` command can make paid requests.
+
 ## Review Bundles
 
 For external review or handoff:
@@ -279,6 +292,7 @@ group for model-backed notebook and batch runs.
 | --- | --- | --- |
 | Core development | `uv sync` | Installs package, tests, and lint tooling. |
 | Notebook/model workflows | `make uv-sync-notebooks` | Installs the `notebooks` dependency group. |
+| Compound findings | `uv sync --locked --group compound` | Adds plotting and provider dependencies. |
 | Notebook kernel | `make notebook-kernel` | Registers `Python (dx-chat-entropy)`. |
 | Repository checks | `make fmt && make lint && make test && make audit` | Run before PRs. |
 

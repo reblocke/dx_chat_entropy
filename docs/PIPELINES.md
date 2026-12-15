@@ -45,6 +45,12 @@ research review, not empirical clinical evidence or patient-care recommendations
 Related inspection notebook:
 - `notebooks/feedback_generator.ipynb`
 
+### Compound findings and naïve Bayes
+
+See [the command guide](compound_features.md) for `scripts/run_compound_pilot.py`.
+Use `manifest` to inspect the prompts, `smoke` for a synthetic run, `run` for collection
+and `report` to reproduce tables and figures offline.
+
 ## Archived Comparison Workflow
 
 ### 5. One-vs-Rest Agreement Visualization

@@ -1,0 +1,116 @@
+system: Estimate a probability distribution over the listed categories for the primary explanation
+  of the presenting complaint. Condition on the primary explanation belonging to this list.
+  Even if several conditions could coexist, assign each hypothetical patient to one primary
+  category. Use the stated setting and all facts provided so far. Treat any unmentioned finding
+  as unknown. Do not infer a negative finding from its omission. Give probabilities on the 0
+  to 1 scale that sum to 1. Retain small probabilities without rounding them to zero. Return
+  only a JSON object mapping every category ID to a numeric probability. Do not include explanations
+  or extra keys.
+cases:
+  C:
+    scenario_id: chest_pain_carter_8
+    source_sha256: 5946c457582fc7f2d174c0c2955eb32f24c922ddcb1c1aadb4af04093a9e0d3a
+    stem: An adult presents to an emergency department for initial evaluation of chest pain.
+    labels:
+      D1: Ischemic cardiac disease
+      D2: Nonischemic cardiac disease
+      D3: Pulmonary disease
+      D4: Vascular disease including pulmonary embolism or aortic dissection
+      D5: Gastrointestinal disease
+      D6: Psychiatric cause
+      D7: Musculoskeletal cause
+      D8: Skin disorder
+    contrast:
+    - D1
+    - D7
+    features:
+      '1':
+        row: 4
+        text: The pain worsens with exertion.
+      '2':
+        row: 6
+        text: The pain is accompanied by sweating.
+      '3':
+        row: 7
+        text: The pain is accompanied by shortness of breath.
+      '4':
+        row: 15
+        text: The pain is not pleuritic.
+      '5':
+        row: 16
+        text: Palpation does not reproduce the pain.
+      X:
+        row: 8
+        text: History of HTN.
+      Y:
+        row: 73
+        text: History of hypertension.
+      P:
+        row: 5
+        text: The pain is substernal and pressure-like.
+      L:
+        row: 35
+        text: The pain is located behind the sternum.
+  T:
+    scenario_id: erectile_dysfunction_torres_tier1
+    source_sha256: 47b80e7603eda5b4246119d61aa2f93a4985f5b5517f8a0aa17234204a15d224
+    stem: A man aged 50 to 70 presents for initial outpatient evaluation of erectile dysfunction.
+    labels:
+      D1: Diabetes
+      D2: Hypogonadism
+      D3: Thyroid dysfunction
+      D4: Vascular disease excluding type 2 diabetes
+      D5: Psychological cause
+      D6: Iatrogenic neurologic injury
+      D7: Medication or substance effect
+    contrast:
+    - D1
+    - D4
+    features:
+      '1':
+        row: 16
+        text: He reports polyuria.
+      '2':
+        row: 17
+        text: He reports polydipsia.
+      '3':
+        row: 22
+        text: He urinates a couple of times each night.
+      '4':
+        row: 29
+        text: He reports tingling in his toes.
+      '5':
+        row: 80
+        text: Vibration sensation is reduced at the toes.
+  S:
+    scenario_id: metrorrhagia_sperle_tier3
+    source_sha256: 5c12214b575958f681601be8ab181eea37b9109587cc3e7fc8310ca585ad565e
+    stem: A woman aged 45 to 55 presents for initial outpatient evaluation of abnormal uterine
+      bleeding.
+    parent: She reports weight loss.
+    labels:
+      D1: Benign uterine mass, including hyperplasia or adenomyosis
+      D2: Malignant uterine mass
+      D3: Cervical cancer
+      D4: Cervicitis
+      D5: Iatrogenic cause
+      D6: Perimenopause
+      D7: Thyroid dysfunction
+      D8: Coagulopathy
+      D9: Pregnancy
+    contrast:
+    - D2
+    - D6
+    features:
+      '1':
+        row: 36
+        text: The weight loss was unintentional.
+      '2':
+        row: 37
+        text: The weight loss occurred over four months.
+      '3':
+        row: 38
+        text: She lost five pounds.
+      '4':
+        row: 39
+        text: She reports no change in diet.
