@@ -26,6 +26,26 @@ def _table(df: pd.DataFrame, labels: dict[str, str]) -> str:
     return "\n".join(f"| {r} |" for r in rows)
 
 
+def _paired_gains(sets: pd.DataFrame) -> pd.DataFrame:
+    """One paired difference per history, including for the pooled medians."""
+    paired = sets[sets.method == "grouped"]
+    rows = []
+    for case, group in [*paired.groupby("case"), ("All", paired)]:
+        for label, sample in (("All", group), ("Distinct", group[~group.same_inputs])):
+            rows.append(
+                {
+                    "case": case,
+                    "subset": label,
+                    "planned": len(sample),
+                    "n_lr": sample.gain_lr.count(),
+                    "gain_lr": sample.gain_lr.median(),
+                    "n_tv": sample.gain_tv.count(),
+                    "gain_tv": sample.gain_tv.median(),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def write_report(folder: Path, rows: list[dict], blocks: Blocks, meta: dict) -> None:
     tables = analyze(rows, blocks)
     tables.update(comparison_tables(rows, blocks))
@@ -85,6 +105,19 @@ def write_report(folder: Path, rows: list[dict], blocks: Blocks, meta: dict) -> 
             "median_sd_r": "Median repeat SD",
         },
     )
+    repeatability = _table(
+        tables["primary"],
+        {
+            "case": "Case",
+            "size": "Size",
+            "min_abs_r": "Min absolute gap",
+            "max_abs_r": "Max absolute gap",
+            "adjusted_ms": "Adjusted mean square",
+            "mean_repeat_variance": "Repeat variance",
+            "n_reversals": "Reversals",
+            "n_directional": "Eligible directions",
+        },
+    )
     impact = _table(
         tables["impact"],
         {
@@ -138,14 +171,15 @@ def write_report(folder: Path, rows: list[dict], blocks: Blocks, meta: dict) -> 
         },
     )
     gains = _table(
-        groups[groups.method == "grouped"],
+        _paired_gains(tables["grouped_sets"]),
         {
             "case": "Case",
-            "planned_distinct": "Eligible",
-            "n_distinct_lr": "LR sets",
-            "median_distinct_gain_lr": "Log₂ LR gain",
-            "n_distinct_tv": "TV sets",
-            "median_distinct_gain_tv": "TV gain",
+            "subset": "Inputs",
+            "planned": "Planned",
+            "n_lr": "LR sets",
+            "gain_lr": "Log₂ LR gain",
+            "n_tv": "TV sets",
+            "gain_tv": "TV gain",
         },
     )
     budget = tables["required_prompts"]
@@ -189,16 +223,29 @@ def write_report(folder: Path, rows: list[dict], blocks: Blocks, meta: dict) -> 
     allocations = tables["attribution_by_block"]
     residuals = allocations[["shapley_residual", "owen_residual"]].abs().max().max()
     residual_text = f"{residuals:.2g}" if pd.notna(residuals) else "unavailable"
+    effort = (
+        meta["settings"].get("reasoning_effort", "unspecified")
+        if meta["live"]
+        else "inapplicable to synthetic data"
+    )
     report = f"""# Combining diagnostic findings
 
 **{label}**
 
-Run `{meta["run_id"]}` used {n} blocks. {complete}/{len(qc)} distributions passed validation.
-{zeros} contained a zero. {status.total()} attempts included {status["invalid"]} invalid responses,
-{status["error"]} errors and {status["reserved"]} unresolved reservations.
-Reported token counts across recorded replies were {prompt_tokens} prompt tokens,
-{completion_tokens} completion tokens and {tokens} total tokens. These counts can be
-incomplete if a provider response or its usage record is missing.
+Run `{meta["run_id"]}` requested `{meta["model"]}` with schedule seed {meta["seed"]}.
+Reasoning effort was {effort}.
+The run used {n} blocks. {complete}/{len(qc)} distributions passed validation.
+Of the validated distributions, {zeros} contained a zero probability.
+
+| Attempts | Invalid responses | Provider errors | Unresolved reservations |
+| --- | --- | --- | --- |
+| {status.total()} | {status["invalid"]} | {status["error"]} | {status["reserved"]} |
+
+| Prompt tokens | Completion tokens | Total tokens |
+| --- | --- | --- |
+| {prompt_tokens} | {completion_tokens} | {tokens} |
+
+Counts cover recorded replies. A missing reply or usage record may leave some tokens uncounted.
 
 These estimates describe model behavior. They cannot establish clinical accuracy or learner skill.
 C denotes Carter (ischemic cardiac vs musculoskeletal), T Torres (diabetes vs vascular),
@@ -219,6 +266,19 @@ A log₂ gap of ±1 means a twofold difference. Average signed changes across bl
 magnitudes. Each pair contributes once. Whole sets with missing contrasts are excluded here.
 
 {primary}
+
+### How large are the gaps relative to repeat variability?
+
+For each complete contrast, subtract its sample variance divided by the block count from
+its squared mean log₂ gap. Compare the average of these adjusted values with the average
+single-block variance for the same contrasts. Both use squared log₂ units. Negative estimates
+can occur with few repeats. The correction assumes independent blocks with stable means.
+
+{repeatability}
+
+Ranges refer to absolute mean log₂ gaps. Reversals compare mean marginal and conditional
+effects in both directions of each pair. Eligible directions have complete repeats and
+nonzero effects. [Primary estimates](primary.csv) also give signed quartiles and ranges.
 
 ![Conditional and marginal evidence](fig1_conditional_lr.png)
 
@@ -252,9 +312,10 @@ See [grouped_summary.csv](grouped_summary.csv) for all denominators and top-rank
 {prediction}
 
 For {identical} pairs, both methods receive identical inputs. The remaining {cross - identical}
-histories can distinguish the methods. On these sets, median paired gain is the reduction
-in absolute log₂ LR error or TV for each history. Positive values favor grouping. These
-are medians of paired differences, which can differ from differences of medians.
+histories can distinguish the methods. For each history, subtract grouped error from
+single-finding error for absolute log₂ LR and TV. Positive gains favor grouping.
+The table shows median paired gains for all histories and for those with distinct inputs.
+The pooled rows give each usable history equal weight.
 
 {gains}
 

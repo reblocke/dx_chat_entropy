@@ -229,32 +229,33 @@ def _save_comparison(fig, out, name, caption):
 
 
 def _cost_figure(data, out, label):
-    """Three distinct questions. Keep the reference of each comparison explicit."""
+    """Use a common scale across cases for each prediction discrepancy."""
     from matplotlib.ticker import MaxNLocator
 
     columns = [
-        (
-            "prediction",
-            "log2_lr",
-            "Absolute log₂ LR error",
-            "Singleton NB   /   Grouped NB   /   Joint",
-        ),
-        ("prediction", "tv", "Total variation", "Singleton NB   /   Grouped NB   /   Joint"),
-        ("credit", "log2_lr", "Absolute log₂ credit gap", "Owen   /   Shapley"),
+        ("log2_lr", "Log₂ LR gap"),
+        ("tv", "Total variation"),
+        ("dh", "ΔH gap (bits)"),
+        ("kl", "KL gap (bits)"),
     ]
     fig = _comparison_canvas(
-        label, "Model calls, prediction error and differences in feature credit", 6.2
+        label, "How does prediction error vary with the number of prompts?", 6.65
     )
-    axes = fig.subplots(3, 3)
-    fig.subplots_adjust(top=0.786, bottom=0.241, left=0.15, right=0.97, wspace=0.32, hspace=0.42)
-    for j, (task, metric, title, methods) in enumerate(columns):
-        panel = data[(data.task == task) & (data.metric == metric)]
+    axes = fig.subplots(3, 4)
+    fig.subplots_adjust(top=0.775, bottom=0.24, left=0.14, right=0.98, wspace=0.39, hspace=0.45)
+    fig.text(
+        0.025,
+        0.852,
+        "Each panel compares single-finding naïve Bayes (triangle), "
+        "grouped naïve Bayes (diamond) and direct assessment (open circle).",
+        size=9,
+        color=_INK,
+    )
+    for j, (metric, title) in enumerate(columns):
+        panel = data[(data.task == "prediction") & (data.metric == metric)]
         limit = panel.median_gap.max()
         limit = limit if pd.notna(limit) and limit > 1e-10 else 0.01
-        axes[0, j].text(
-            0, 1.58, title, transform=axes[0, j].transAxes, size=9.7, color=_INK, weight="bold"
-        )
-        axes[0, j].text(0, 1.27, methods, transform=axes[0, j].transAxes, size=8, color=_INK)
+        axes[0, j].set_title(title, size=10, color=_INK, weight="bold", pad=10)
         for i, (case, (name, color)) in enumerate(_CASES.items()):
             ax = axes[i, j]
             sub = panel[panel.case == case].sort_values("calls")
@@ -262,7 +263,7 @@ def _cost_figure(data, out, label):
             y = sub.median_gap.to_numpy()
             if j == 0:
                 ax.text(
-                    -0.60,
+                    -0.77,
                     0.48,
                     name,
                     transform=ax.transAxes,
@@ -271,8 +272,8 @@ def _cost_figure(data, out, label):
                     color=color,
                     size=9,
                 )
-            ax.set_ylim(-limit * 0.10, limit * 1.5)
-            pad = (x[-1] - x[0]) * 0.14
+            ax.set_ylim(-limit * 0.10, limit * 1.55)
+            pad = (x[-1] - x[0]) * 0.20
             ax.set_xlim(x[0] - pad, x[-1] + pad)
             ax.set_xticks(x)
             ax.spines[:].set_visible(False)
@@ -291,15 +292,24 @@ def _cost_figure(data, out, label):
                     color=_INK,
                 )
                 continue
-            ax.plot(x, y, color=color, lw=1.35, zorder=2)
-            ax.scatter(x[:-1], y[:-1], s=30, color=color, edgecolor="white", lw=0.7, zorder=3)
+            for k, marker in enumerate(("^", "D")):
+                ax.scatter(
+                    x[k],
+                    y[k],
+                    marker=marker,
+                    s=36,
+                    color=color,
+                    edgecolor="white",
+                    lw=0.7,
+                    zorder=3,
+                )
             ax.scatter(x[-1], y[-1], s=32, facecolor="white", edgecolor=color, lw=1.35, zorder=3)
-            for calls, gap in zip(x[:-1], y[:-1], strict=True):
+            for k, (calls, gap) in enumerate(zip(x[:-1], y[:-1], strict=True)):
                 value = "<0.001" if 0 < gap < 0.001 else f"{gap:.3f}"
                 ax.annotate(
                     value,
                     (calls, gap),
-                    xytext=(0, 6),
+                    xytext=(10 * k, 6),
                     textcoords="offset points",
                     color=color,
                     fontsize=7.5,
@@ -329,14 +339,14 @@ def _cost_figure(data, out, label):
         fig,
         out,
         "fig4_cost_error",
-        "Methods run left to right as listed above each "
-        "column. Open circles mark each reference at zero by definition.\n"
-        "The first two panels summarize histories spanning "
-        "both groups. The last compares individual credits under two ordering rules.\n"
-        "Points show case medians. Counts show usable / "
-        "planned histories or findings. Standalone call counts exclude controls and retries.\n"
-        "All estimates reuse the same pilot grid. Agreement "
-        "with the model does not establish clinical accuracy.",
+        "Each point shows the median across matched histories. Counts give usable / "
+        "planned histories. Direct assessment has zero error by definition.\n"
+        "For log₂ likelihood ratios (LR), entropy reduction (ΔH) and KL divergence from "
+        "baseline, take the absolute mean gap across paired repeats.\n"
+        "Total variation averages the probability mass shifted per repeat. Prompt budgets "
+        "include baselines and exclude controls and retries.\n"
+        "All comparisons measure agreement with the model’s direct assessment. Clinical "
+        "accuracy remains unknown.",
     )
 
 
@@ -360,7 +370,7 @@ def _credit_figure(data, out, label):
         label, "How does keeping findings together change individual credit?", 6.3
     )
     axes = fig.subplots(1, 3)
-    fig.subplots_adjust(top=0.78, bottom=0.16, left=0.342, right=0.974, wspace=0.31)
+    fig.subplots_adjust(top=0.78, bottom=0.185, left=0.342, right=0.974, wspace=0.31)
     fig.text(
         0.025,
         0.845,
@@ -392,7 +402,7 @@ def _credit_figure(data, out, label):
         prev = None
         for i, row in enumerate(rows.itertuples()):
             name, color = _CASES[row.case]
-            y = 0.78 - (i + 0.5) * 0.62 / len(rows)
+            y = 0.78 - (i + 0.5) * 0.595 / len(rows)
             if prev != row.case:
                 if i:
                     ax.axhline(i - 0.5, color="#ACC0CA", lw=0.8)
@@ -447,5 +457,7 @@ def _credit_figure(data, out, label):
         "Shapley averages all orders. Owen keeps each group "
         "together. Both allocate the same total change within a repeat.\n"
         "ΔH measures entropy reduction and KL measures "
-        "divergence from baseline. Sperle’s baseline includes weight loss.",
+        "divergence from baseline. Sperle’s baseline includes weight loss.\n"
+        "Across cases, Owen requires 52 distinct subset prompts per repeat and Shapley "
+        "requires 80.",
     )

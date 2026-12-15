@@ -91,3 +91,24 @@ def test_zero_outside_contrast_keeps_lr_only(manifest):
     assert summary.n_tv.sum() == 0 and summary.n_lr.sum() == 2
     assert summary.median_tv.isna().all()
     assert pd.isna(summary.query("case=='S'").iloc[0].median_abs_lr)
+
+
+def test_report_pairs_each_history_once_before_pooling():
+    from dx_chat_entropy.compound.report import _paired_gains
+
+    rows = [
+        {
+            "case": case,
+            "method": method,
+            "same_inputs": pair,
+            "gain_lr": gain,
+            "gain_tv": gain if case == "C" else None,
+        }
+        for case, pair, gain in (("C", True, 0), ("C", False, 1), ("C", False, 2), ("S", False, 10))
+        for method in ("singleton", "grouped")
+    ]
+    gains = _paired_gains(pd.DataFrame(rows)).set_index(["case", "subset"])
+    assert gains.loc[("All", "All"), "gain_lr"] == 1.5
+    assert gains.loc[("All", "Distinct"), "gain_lr"] == 2
+    assert gains.loc[("All", "Distinct"), "n_tv"] == 2
+    assert gains.loc[("C", "All"), "planned"] == 3

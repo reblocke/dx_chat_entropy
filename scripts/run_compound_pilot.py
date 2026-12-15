@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from dx_chat_entropy.compound.collect import collect, load_blocks
+from dx_chat_entropy.compound.collect import EFFORTS, collect, load_blocks
 from dx_chat_entropy.compound.comparison import load_groups
 from dx_chat_entropy.compound.design import PILOT_SHA256, build_manifest, manifest_bytes
 from dx_chat_entropy.compound.report import write_report
@@ -32,6 +32,7 @@ def main(argv=None) -> None:
         sub.add_argument("--seed", type=int, default=20261215, help="Schedule and fixture seed")
         if mode == "run":
             sub.add_argument("--model", type=component, required=True)
+            sub.add_argument("--reasoning-effort", choices=EFFORTS, help="Fixed for this run")
             sub.add_argument("--max-calls", type=int, required=True, help="Lifetime attempt cap")
     args = parser.parse_args(argv)
     root = find_repo_root()
@@ -65,6 +66,7 @@ def main(argv=None) -> None:
             seed=args.seed,
             live=live,
             max_calls=limit,
+            reasoning_effort=args.reasoning_effort if live else None,
         )
     blocks = load_blocks(rows, folder)
     meta = json.loads((folder / "collection.json").read_text(encoding="utf-8"))

@@ -26,7 +26,8 @@ def test_costs_match_each_methods_required_subsets():
                     prefixes.add("".join(sorted(order[:k])) or "0")
         assert {f"grid-{case}-{p}" for p in prefixes} == set(case_grid[case_grid.owen].id)
     costs = tables["cost_error"]
-    assert len(costs) == 36
+    assert len(costs) == 54
+    assert set(costs.query("task == 'prediction'").metric) == {"log2_lr", "tv", "dh", "kl"}
     assert (costs.calls_all_blocks == 2 * costs.calls).all()
     assert not costs.n.any() and costs.median_gap.isna().all()
 

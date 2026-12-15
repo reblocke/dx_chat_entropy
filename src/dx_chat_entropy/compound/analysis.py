@@ -163,7 +163,10 @@ def _repeat_means(df, keys, metrics, main):
 def _primary(edges: pd.DataFrame, repeats: int) -> pd.DataFrame:
     """Equal sets within size, equal final additions within sets, symmetric pairs once."""
     rows = []
-    for (case, size), group in edges[edges.include].groupby(["case", "size"]):
+    for (case, size), directions in edges.groupby(["case", "size"]):
+        group = directions[directions.include]
+        # Both directions of a pair can reverse even though they share a single gap.
+        reversals = directions.reversal.dropna()
         valid = group[group.complete]
         x = valid.abs_mean_r
         median = x.median()
@@ -184,6 +187,13 @@ def _primary(edges: pd.DataFrame, repeats: int) -> pd.DataFrame:
                 "fraction_twofold": (x >= 1).mean(),
                 "median_sd_r": valid.sd_r.median() if repeats > 1 else nan,
                 "adjusted_ms": adjusted.mean(),
+                "mean_repeat_variance": (valid.sd_r**2).mean(),
+                "n_directional": len(reversals),
+                "n_reversals": int(reversals.sum()),
+                "q25_r": valid.mean_r.quantile(0.25),
+                "q75_r": valid.mean_r.quantile(0.75),
+                "min_r": valid.mean_r.min(),
+                "max_r": valid.mean_r.max(),
             }
         )
     return pd.DataFrame(rows)

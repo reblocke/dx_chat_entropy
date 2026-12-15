@@ -89,6 +89,8 @@ def _cost_errors(grid, grouped, attribution, repeats):
         for metric, n, gap in (
             ("log2_lr", row.n_lr, row.median_abs_lr),
             ("tv", row.n_tv, row.median_tv),
+            ("dh", row.n_dh_gap, row.median_abs_dh_gap),
+            ("kl", row.n_kl_gap, row.median_abs_kl_gap),
         ):
             add(row.case, "prediction", metric, row.method, n, row.planned, gap, "direct")
             if row.method == "grouped":
