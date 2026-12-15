@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [dependency-groups]
+compound = ["matplotlib>=3.10", "openai>=2.24"]
 dev = [
   "pydantic>=2.12",
   "pytest>=8.2",

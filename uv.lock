@@ -736,6 +736,10 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+compound = [
+    { name = "matplotlib" },
+    { name = "openai" },
+]
 dev = [
     { name = "ipykernel" },
     { name = "nbconvert" },
@@ -792,6 +796,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+compound = [
+    { name = "matplotlib", specifier = ">=3.10" },
+    { name = "openai", specifier = ">=2.24" },
+]
 dev = [
     { name = "ipykernel", specifier = ">=7.2.0" },
     { name = "nbconvert", specifier = ">=7.17.0" },
