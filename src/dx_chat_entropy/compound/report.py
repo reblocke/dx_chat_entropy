@@ -235,11 +235,17 @@ def write_report(folder: Path, rows: list[dict], blocks: Blocks, meta: dict) -> 
 Run `{meta["run_id"]}` requested `{meta["model"]}` with schedule seed {meta["seed"]}.
 Reasoning effort was {effort}.
 The run used {n} blocks. {complete}/{len(qc)} distributions passed validation.
-{zeros} contained a zero. {status.total()} attempts included {status["invalid"]} invalid responses,
-{status["error"]} errors and {status["reserved"]} unresolved reservations.
-Reported token counts across recorded replies were {prompt_tokens} prompt tokens,
-{completion_tokens} completion tokens and {tokens} total tokens. These counts can be
-incomplete if a provider response or its usage record is missing.
+Of the validated distributions, {zeros} contained a zero probability.
+
+| Attempts | Invalid responses | Provider errors | Unresolved reservations |
+| --- | --- | --- | --- |
+| {status.total()} | {status["invalid"]} | {status["error"]} | {status["reserved"]} |
+
+| Prompt tokens | Completion tokens | Total tokens |
+| --- | --- | --- |
+| {prompt_tokens} | {completion_tokens} | {tokens} |
+
+Counts cover recorded replies. A missing reply or usage record may leave some tokens uncounted.
 
 These estimates describe model behavior. They cannot establish clinical accuracy or learner skill.
 C denotes Carter (ischemic cardiac vs musculoskeletal), T Torres (diabetes vs vascular),
