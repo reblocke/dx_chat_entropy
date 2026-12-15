@@ -271,6 +271,9 @@ uv run --locked --group compound python scripts/run_compound_pilot.py smoke
 ```
 
 Open `artifacts/compound_features/synthetic/smoke/report.md` for the tables and figures.
+The report compares grouped and single-finding naïve Bayes, shows model calls versus
+approximation error, and assigns each finding Shapley and Owen credit. The offline
+`report` command can reproduce all five figures from an earlier completed collection.
 Only the explicit `run` command can make paid requests.
 
 ## Review Bundles

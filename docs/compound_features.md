@@ -106,6 +106,94 @@ endpoints in matching orders, then reverse each presentation separately. In Cart
 HTN versus hypertension and the addition of location after substernal pressure. Adding
 pressure quality after location supplies new information. Keep these controls separate.
 
+## Combining groups and assigning credit
+
+Both comparisons reuse the original 80 subset prompts per repeat. The remaining 22 prompts
+measure the parent effect, presentation and semantic controls. Existing runs support both
+analyses with the offline `report` command. The groups in the case configuration affect
+analysis only. See `required_prompts.csv` for the actual partition and grid membership.
+
+| Case | Group A | Group B | Histories spanning A and B | With distinct NB inputs |
+| --- | --- | --- | ---: | ---: |
+| Carter | 123. Exertion, sweating, dyspnea | 45. Nonpleuritic pain, no reproduction on palpation | 21 | 15 |
+| Torres | 123. Polyuria, polydipsia, nocturia | 45. Tingling, reduced vibration | 21 | 15 |
+| Sperle | 14. Unintentional loss, unchanged diet | 23. Four months, five pounds | 9 | 5 |
+
+### Does a group’s standalone LR transfer?
+
+Use the same case baseline and diagnosis list throughout. For each history F that spans
+both groups, let A and B denote the portions of those groups present in F. Obtain their
+vectors from separate grid prompts. For each diagnosis k, compute the following weight
+in log space and normalize over all diagnoses.
+
+```text
+w_grouped(k,F) = p(k,A) × p(k,B) / p(k,0)
+log₂ LR gap    = z(F) − z(A) − z(B) + z(0)
+```
+
+This gap equals the log₂ ratio of the conditional LR of B given A to the standalone LR
+of B. It compares two independently assessed groups with the joint prompt. Chaining
+the first LR and a conditional LR computed using the joint prompt itself would give
+the joint result by construction.
+
+Compare grouped and single-finding naïve Bayes (NB) against the same joint response.
+For each metric, retain repeats on which both methods and the reference are usable.
+Within a history, average signed gaps across repeats before taking magnitudes. Average
+total variation directly. Across histories, summarize each method separately and compute
+the median *paired* improvement in log₂ LR error and total variation. Improvement equals
+single-finding error minus grouped error for each history. Positive values favor grouping.
+Sixteen cross-group pairs have exactly one finding from each group. Both methods must agree
+on those inputs. Report all 51 histories and the paired improvements for the 35 where
+predictions can differ. Missing paired histories reduce the reported denominators.
+
+### Does keeping groups together change credit?
+
+Compute two exact allocations for the full set of varying findings in each case, separately
+by repeat and score. Score each subset S by change in log₂ diagnostic odds, entropy
+reduction H(p₀) − H(pₛ), or KL divergence KL(pₛ || p₀) in bits. Each credit is a weighted
+mean of v(S plus f) − v(S). Among m items the probability of a particular set of k
+predecessors is 1 / [m × C(m−1,k)].
+
+- Shapley allows every finding order. Use the predecessor weight once over all findings.
+- Owen keeps each group together. Multiply the weight for preceding whole groups by
+  the weight for preceding findings within the current group. This changes the ordering
+  rule. It does not assume that groups contribute independently.
+
+The allocations use fixed-presentation subsets. They do not measure dialogue effects.
+A three-way interaction involving two members of A and one of B illustrates the difference.
+Shapley splits a unit into thirds. Owen assigns a quarter to each member of A and half
+to the member of B. Both sum to one. Even a strong pairwise interaction alone can yield
+identical credit under the two rules.
+
+Require every subset needed for each credit. When a score is undefined, preserve the
+other valid scores. Do not redistribute the weight of missing states. For a complete
+allocation, check that credits sum to the full score change within 1e−10 absolute or
+relative tolerance. Compare mean Owen minus Shapley credit over matched repeats.
+Report the median and largest magnitude across features. Direction reversals require
+both mean credits to differ from zero by more than 1e−12.
+
+Background on [Shapley attribution](https://www.jmlr.org/papers/v23/21-0439.html)
+and [grouped ordering rules](https://www.ijcai.org/proceedings/2018/0046.pdf#page=6).
+
+### What does each method cost?
+
+| Standalone task | Carter | Torres | Sperle | Per repeat | Five repeats |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Predict with single-finding NB | 6 | 6 | 5 | 17 | 85 |
+| Predict with grouped NB | 11 | 11 | 7 | 29 | 145 |
+| Directly assess cross-group histories and baselines | 22 | 22 | 10 | 54 | 270 |
+| Allocate Owen credit | 20 | 20 | 12 | 52 | 260 |
+| Allocate unrestricted Shapley credit | 32 | 32 | 16 | 80 | 400 |
+
+The first three rows cover the same 51 prediction targets. The last two assign credit to
+14 findings. A group-contiguous prefix can contain at most one partially observed group,
+so the exact Owen calculation needs 52 distinct subsets. Count each prompt once per
+case and repeat. These budgets overlap. Running the full pilot still takes 102 prompts
+per repeat or 510 planned calls for five repeats, before retries. The figure measures
+computational cost in distinct prompts, excluding token length, latency, controls and
+retries. Direct joint predictions and Shapley credits have zero discrepancy by definition
+on their respective comparisons. Clinical accuracy cannot be inferred from agreement.
+
 ## Read the results
 
 | Files | Unit and measures |
@@ -117,6 +205,10 @@ pressure quality after location supplies new information. Keep these controls se
 | `posteriors.csv` | Baseline, joint and naïve probabilities and percentage-point gaps by diagnosis, set and block |
 | `sets_by_block.csv`, `sets.csv`, `impact.csv` | Full-set departure D, total variation, target probability, changes in top diagnosis, entropy reduction and KL divergence |
 | `controls_by_block.csv`, `controls.csv` | Order, serial versus joint, semantic controls and the separate weight-loss comparison |
+| `grouped_by_block.csv`, `grouped_posteriors.csv` | Raw cross-group comparisons and category probabilities by repeat |
+| `grouped_sets.csv`, `grouped_summary.csv` | Matched errors, repeat SD, paired gains and separate counts where grouping can matter |
+| `attribution_by_block.csv`, `attribution.csv`, `attribution_summary.csv` | Per-finding credit, allocation checks, paired gaps, repeat variability and sign reversals |
+| `required_prompts.csv`, `cost_error.csv` | Which prompts each method needs, theoretical call counts and matched discrepancies |
 
 Average signed r across blocks before taking its magnitude. Summarize by case and size.
 Each set receives equal weight within a size and each eligible final finding receives equal
@@ -144,3 +236,5 @@ Each figure is saved as a vector PDF and a 320 dpi PNG.
 1. `fig1_conditional_lr` shows signed and absolute log₂ LR gaps by case and size.
 2. `fig2_posterior` shows total variation and differences in entropy reduction and KL.
 3. `fig3_presentation` shows matched presentation, order and semantic controls by block.
+4. `fig4_cost_error` plots call counts against the median absolute log₂ LR error, median total variation and the median absolute log₂ credit gap. The CSV includes ΔH and KL credit gaps too.
+5. `fig5_attribution` compares paired mean Shapley and Owen credits for each finding across all three scores.

@@ -57,7 +57,11 @@ def test_report_after_offline_replay(tmp_path, monkeypatch):
     report = (tmp_path / "report.md").read_text()
     assert "SYNTHETIC" in report and "101/102" in report
     assert "| C | 0 | NA | NA | NA | NA |" in report
-    assert len(list(tmp_path.glob("*.csv"))) == 11
+    assert len(list(tmp_path.glob("*.csv"))) == 20
+    assert "35" in report and "51 histories spanning" in report
+    assert "fig4_cost_error.png" in report and "fig5_attribution.png" in report
+    assert pd.read_csv(tmp_path / "attribution.csv").n_blocks.sum() == 27
+    assert pd.read_csv(tmp_path / "grouped_summary.csv").n_tv.sum() == 2 * (21 + 9)
     assert pd.read_csv(tmp_path / "quality.csv").valid.sum() == 101
     frame = pd.read_csv(tmp_path / "primary.csv")
     assert frame.planned.sum() == 152

@@ -188,3 +188,264 @@ def render_figures(tables: dict[str, pd.DataFrame], out: Path, *, label: str) ->
             "and unintentional loss and four months’ duration.",
             serial=True,
         )
+        if "cost_error" in tables:
+            _cost_figure(tables["cost_error"], out, label)
+            _credit_figure(tables["attribution"], out, label)
+
+
+def _comparison_canvas(label, title, height):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+
+    fig = Figure(figsize=(9.35, height), facecolor="white")
+    FigureCanvasAgg(fig)
+    fig.text(
+        0.025,
+        1 - 0.16 / height,
+        label,
+        size=8,
+        weight="bold",
+        color=_INK,
+        va="center",
+        bbox={"facecolor": "#E8F1F3", "edgecolor": "none", "pad": 3},
+    )
+    fig.text(0.025, 1 - 0.5 / height, title, size=14, weight="bold", color=_INK, va="center")
+    return fig
+
+
+def _save_comparison(fig, out, name, caption):
+    fig.text(
+        0.025,
+        0.14 / fig.get_figheight(),
+        caption,
+        size=8.1,
+        linespacing=1.42,
+        va="bottom",
+        color=_INK,
+    )
+    for extension in ("pdf", "png"):
+        fig.savefig(out / f"{name}.{extension}", dpi=320, bbox_inches="tight", pad_inches=0.12)
+    fig.clear()
+
+
+def _cost_figure(data, out, label):
+    """Three distinct questions. Keep the reference of each comparison explicit."""
+    from matplotlib.ticker import MaxNLocator
+
+    columns = [
+        (
+            "prediction",
+            "log2_lr",
+            "Absolute log₂ LR error",
+            "Singleton NB   /   Grouped NB   /   Joint",
+        ),
+        ("prediction", "tv", "Total variation", "Singleton NB   /   Grouped NB   /   Joint"),
+        ("credit", "log2_lr", "Absolute log₂ credit gap", "Owen   /   Shapley"),
+    ]
+    fig = _comparison_canvas(
+        label, "Model calls, prediction error and differences in feature credit", 6.2
+    )
+    axes = fig.subplots(3, 3)
+    fig.subplots_adjust(top=0.786, bottom=0.241, left=0.15, right=0.97, wspace=0.32, hspace=0.42)
+    for j, (task, metric, title, methods) in enumerate(columns):
+        panel = data[(data.task == task) & (data.metric == metric)]
+        limit = panel.median_gap.max()
+        limit = limit if pd.notna(limit) and limit > 1e-10 else 0.01
+        axes[0, j].text(
+            0, 1.58, title, transform=axes[0, j].transAxes, size=9.7, color=_INK, weight="bold"
+        )
+        axes[0, j].text(0, 1.27, methods, transform=axes[0, j].transAxes, size=8, color=_INK)
+        for i, (case, (name, color)) in enumerate(_CASES.items()):
+            ax = axes[i, j]
+            sub = panel[panel.case == case].sort_values("calls")
+            x = sub.calls.to_numpy()
+            y = sub.median_gap.to_numpy()
+            if j == 0:
+                ax.text(
+                    -0.60,
+                    0.48,
+                    name,
+                    transform=ax.transAxes,
+                    va="center",
+                    weight="bold",
+                    color=color,
+                    size=9,
+                )
+            ax.set_ylim(-limit * 0.10, limit * 1.5)
+            pad = (x[-1] - x[0]) * 0.14
+            ax.set_xlim(x[0] - pad, x[-1] + pad)
+            ax.set_xticks(x)
+            ax.spines[:].set_visible(False)
+            ax.tick_params(axis="both", length=0, labelsize=7.6, colors=_INK, pad=3)
+            ax.yaxis.set_major_locator(MaxNLocator(nbins=3, min_n_ticks=2, prune="upper"))
+            ax.grid(axis="y", color="#E1EAEE", lw=0.65)
+            ax.axhline(0, color="#96ABB8", lw=0.8)
+            if not sub.n.any():
+                ax.text(
+                    0.5,
+                    0.5,
+                    "No paired data",
+                    transform=ax.transAxes,
+                    ha="center",
+                    fontsize=8,
+                    color=_INK,
+                )
+                continue
+            ax.plot(x, y, color=color, lw=1.35, zorder=2)
+            ax.scatter(x[:-1], y[:-1], s=30, color=color, edgecolor="white", lw=0.7, zorder=3)
+            ax.scatter(x[-1], y[-1], s=32, facecolor="white", edgecolor=color, lw=1.35, zorder=3)
+            for calls, gap in zip(x[:-1], y[:-1], strict=True):
+                value = "<0.001" if 0 < gap < 0.001 else f"{gap:.3f}"
+                ax.annotate(
+                    value,
+                    (calls, gap),
+                    xytext=(0, 6),
+                    textcoords="offset points",
+                    color=color,
+                    fontsize=7.5,
+                    weight="bold",
+                    ha="center",
+                )
+            ax.text(
+                1,
+                0.95,
+                f"{sub.n.iloc[0]}/{sub.planned.iloc[0]}",
+                transform=ax.transAxes,
+                ha="right",
+                va="top",
+                fontsize=7.4,
+                color=_INK,
+            )
+    fig.text(
+        0.55,
+        0.171,
+        "Distinct prompts needed per case and repeat",
+        ha="center",
+        size=9,
+        color=_INK,
+        weight="bold",
+    )
+    _save_comparison(
+        fig,
+        out,
+        "fig4_cost_error",
+        "Methods run left to right as listed above each "
+        "column. Open circles mark each reference at zero by definition.\n"
+        "The first two panels summarize histories spanning "
+        "both groups. The last compares individual credits under two ordering rules.\n"
+        "Points show case medians. Counts show usable / "
+        "planned histories or findings. Standalone call counts exclude controls and retries.\n"
+        "All estimates reuse the same pilot grid. Agreement "
+        "with the model does not establish clinical accuracy.",
+    )
+
+
+_FEATURE_NAMES = {
+    "C": [
+        "Exertional worsening",
+        "Sweating",
+        "Shortness of breath",
+        "Nonpleuritic pain",
+        "Not reproduced by touch",
+    ],
+    "T": ["Polyuria", "Polydipsia", "Nocturia", "Tingling in toes", "Reduced vibration"],
+    "S": ["Unintentional loss", "Four months", "Five pounds", "Unchanged diet"],
+}
+
+
+def _credit_figure(data, out, label):
+    from matplotlib.ticker import MaxNLocator
+
+    fig = _comparison_canvas(
+        label, "How does keeping findings together change individual credit?", 6.3
+    )
+    axes = fig.subplots(1, 3)
+    fig.subplots_adjust(top=0.78, bottom=0.16, left=0.342, right=0.974, wspace=0.31)
+    fig.text(
+        0.025,
+        0.845,
+        "Open circle    Shapley     •     Filled diamond    Owen",
+        color=_INK,
+        weight="bold",
+        size=8.6,
+    )
+    for x, title in ((0.025, "Case"), (0.111, "Group"), (0.174, "Finding")):
+        fig.text(x, 0.795, title, weight="bold", color=_INK, size=8.4)
+    for col, (score, title) in enumerate(
+        [("log2_lr", "Log₂ LR"), ("dh", "ΔH (bits)"), ("kl", "KL (bits)")]
+    ):
+        ax = axes[col]
+        rows = data[data.score == score].copy()
+        rows["case_order"] = rows.case.map({k: i for i, k in enumerate(_CASES)})
+        rows = rows.sort_values(["case_order", "group", "feature"])
+        bound = rows[["mean_shapley", "mean_owen"]].abs().max().max()
+        bound = bound * 1.1 if pd.notna(bound) and bound > 1e-10 else 0.01
+        ax.set_xlim(-bound, bound)
+        ax.set_ylim(len(rows) - 0.5, -0.5)
+        ax.set_yticks([])
+        ax.spines[:].set_visible(False)
+        ax.tick_params(labelsize=8, colors=_INK, length=0, pad=5)
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]))
+        ax.axvline(0, color="#96ABB8", lw=0.9)
+        ax.grid(axis="x", color="#E1EAEE", lw=0.65)
+        ax.set_title(title, loc="left", size=9, pad=7, color=_INK, weight="bold")
+        prev = None
+        for i, row in enumerate(rows.itertuples()):
+            name, color = _CASES[row.case]
+            y = 0.78 - (i + 0.5) * 0.62 / len(rows)
+            if prev != row.case:
+                if i:
+                    ax.axhline(i - 0.5, color="#ACC0CA", lw=0.8)
+                if col == 0:
+                    fig.text(0.025, y, name, color=color, weight="bold", size=8, va="center")
+                ax.text(
+                    1.03,
+                    i,
+                    f"{row.n_blocks}/{row.planned_blocks}",
+                    transform=ax.get_yaxis_transform(),
+                    color=color,
+                    va="center",
+                    size=7.4,
+                )
+            if col == 0:
+                fig.text(
+                    0.13, y, row.group, va="center", size=8, color=color, weight="bold", ha="center"
+                )
+                fig.text(
+                    0.174,
+                    y,
+                    _FEATURE_NAMES[row.case][int(row.feature) - 1],
+                    va="center",
+                    size=7.7,
+                    color=_INK,
+                )
+            if row.n_blocks:
+                a, b = row.mean_shapley, row.mean_owen
+                ax.plot([a, b], [i, i], lw=1.2, color=color)
+                ax.scatter(a, i, facecolors="white", edgecolors=color, lw=1.1, s=38, zorder=3)
+                ax.scatter(
+                    b, i, marker="D", color=color, edgecolor="white", lw=0.45, s=15, zorder=4
+                )
+            else:
+                ax.text(
+                    0.5,
+                    i,
+                    "NA",
+                    transform=ax.get_yaxis_transform(),
+                    va="center",
+                    ha="center",
+                    size=7,
+                    color=_INK,
+                )
+            prev = row.case
+    _save_comparison(
+        fig,
+        out,
+        "fig5_attribution",
+        "Each point averages credit over paired repeats. "
+        "Counts beside each case show paired / planned repeats for that score.\n"
+        "Shapley averages all orders. Owen keeps each group "
+        "together. Both allocate the same total change within a repeat.\n"
+        "ΔH measures entropy reduction and KL measures "
+        "divergence from baseline. Sperle’s baseline includes weight loss.",
+    )

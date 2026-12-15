@@ -6,8 +6,10 @@ system: Estimate a probability distribution over the listed categories for the p
   to 1 scale that sum to 1. Retain small probabilities without rounding them to zero. Return
   only a JSON object mapping every category ID to a numeric probability. Do not include explanations
   or extra keys.
+# Groups are analysis metadata. Only the feature text and case instructions reach the model.
 cases:
   C:
+    groups: ['123', '45']
     scenario_id: chest_pain_carter_8
     source_sha256: 5946c457582fc7f2d174c0c2955eb32f24c922ddcb1c1aadb4af04093a9e0d3a
     stem: An adult presents to an emergency department for initial evaluation of chest pain.
@@ -52,6 +54,7 @@ cases:
         row: 35
         text: The pain is located behind the sternum.
   T:
+    groups: ['123', '45']
     scenario_id: erectile_dysfunction_torres_tier1
     source_sha256: 47b80e7603eda5b4246119d61aa2f93a4985f5b5517f8a0aa17234204a15d224
     stem: A man aged 50 to 70 presents for initial outpatient evaluation of erectile dysfunction.
@@ -83,6 +86,7 @@ cases:
         row: 80
         text: Vibration sensation is reduced at the toes.
   S:
+    groups: ['14', '23']
     scenario_id: metrorrhagia_sperle_tier3
     source_sha256: 5c12214b575958f681601be8ab181eea37b9109587cc3e7fc8310ca585ad565e
     stem: A woman aged 45 to 55 presents for initial outpatient evaluation of abnormal uterine

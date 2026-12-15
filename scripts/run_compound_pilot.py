@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from dx_chat_entropy.compound.collect import collect, load_blocks
+from dx_chat_entropy.compound.comparison import load_groups
 from dx_chat_entropy.compound.design import PILOT_SHA256, build_manifest, manifest_bytes
 from dx_chat_entropy.compound.report import write_report
 from dx_chat_entropy.paths import find_repo_root
@@ -35,6 +36,7 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     root = find_repo_root()
     rows = build_manifest(root)
+    load_groups(root)  # Check analysis settings before any paid collection.
     base = root / "artifacts" / "compound_features"
     if args.command == "manifest":
         base.mkdir(parents=True, exist_ok=True)
